@@ -36,6 +36,15 @@ First build for Umbraco 19, a prerelease against Umbraco 19.0.0-beta1.
 - The cache-busting version on the backoffice entry point is updated for Umbraco 19, so browsers
   that cached the 18.x client pick up the new one after an upgrade.
 
+## [18.2.4] - 2026-11-23
+
+### Fixed
+
+- Turning maintenance mode, content freeze or the site lock on or off, and saving the dashboard
+  settings, now save reliably when `StorageMode` is `Database`. If a save does fail, it is logged
+  as an error and reported back to the dashboard, and the site keeps its previous state rather
+  than acting on a change that was never stored.
+
 ## [18.2.3] - 2026-11-16
 
 ### Fixed
