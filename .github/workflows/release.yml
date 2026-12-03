@@ -1,279 +1,51 @@
 name: Release to NuGet
 
-# Publishing is triggered by pushing a version tag:
-#
-#   git tag v19.0.0 && git push origin v19.0.0
-#
-# NOTE: "branches" and "tags" under push: are OR'd, not AND'd - a tag filter cannot
-# be restricted to a branch in the trigger itself. The tag has to be on a release
-# branch (v17/main, v18/main, v19/main, ...), so that is enforced as a step below instead.
-
-permissions:
-  contents: read
-
+# A version tag (v*) releases: the shared workflow in Jumoo/workflows builds, packs and
+# writes the SBOMs, then the publish job below pushes to nuget.org. Run it by hand for a
+# rehearsal that builds exactly as a release does and publishes nothing; /release does that
+# before tagging.
 on:
   push:
     tags:
       - "v*"
-  # Rehearsal: /release runs this on the branch before tagging. It builds and packs
-  # exactly as a release does, but every step that checks the tag or publishes needs
-  # `github.event_name == 'push'`, so a rehearsal can never ship anything. On a public
-  # repo whose nuget environment has a required reviewer, a rehearsal waits for that
-  # approval too.
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  config: Release
-  out_folder: ./build-out/
-  core_project: ./Our.Umbraco.MaintenanceMode.Core/Our.Umbraco.MaintenanceMode.Core.csproj
-  client_project: ./Our.Umbraco.MaintenanceMode.Client/Our.Umbraco.MaintenanceMode.Client.csproj
-  package_project: ./Our.Umbraco.MaintenanceMode/Our.Umbraco.MaintenanceMode.csproj
-  client_folder: ./Our.Umbraco.MaintenanceMode.Client/maintenance-client
-  nuget_source: https://api.nuget.org/v3/index.json
+permissions:
+  contents: read
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
-
+  build:
+    uses: Jumoo/workflows/.github/workflows/release.yml@v1
     permissions:
-      contents: read
-      # required for trusted publishing - this is what lets the job request the
-      # short lived OIDC token that NuGet/login exchanges for a push key.
-      id-token: write
+      contents: write # attach the SBOMs to the GitHub release
+      id-token: write # npm trusted publishing
+    with:
+      package_project: ./Our.Umbraco.MaintenanceMode/Our.Umbraco.MaintenanceMode.csproj
+      projects: |
+        ./Our.Umbraco.MaintenanceMode.Core/Our.Umbraco.MaintenanceMode.Core.csproj
+        ./Our.Umbraco.MaintenanceMode.Client/Our.Umbraco.MaintenanceMode.Client.csproj
+      client_folder: ./Our.Umbraco.MaintenanceMode.Client/maintenance-client
+      pack_projects: |
+        ./Our.Umbraco.MaintenanceMode.Core/Our.Umbraco.MaintenanceMode.Core.csproj
+        ./Our.Umbraco.MaintenanceMode.Client/Our.Umbraco.MaintenanceMode.Client.csproj
+        ./Our.Umbraco.MaintenanceMode/Our.Umbraco.MaintenanceMode.csproj
 
-    # This is load bearing: the trusted publishing policy on nuget.org names this
-    # environment, and the token exchange is rejected if the job doesn't run in an
-    # environment of exactly this name. Don't remove or rename it without updating
-    # the policy to match.
-    #
-    # It is NOT an approval gate by itself - environment protection rules (required
-    # reviewers, wait timers) depend on the plan this repo is on. The deliberate step
-    # is creating and publishing the GitHub release, which is what creates the tag.
-    # Publishing to NuGet cannot be undone; a version can be delisted but never
-    # replaced or reused.
+  # Here, not in the shared workflow: NuGet trusted publishing only accepts a token from a
+  # job in this repo's release.yml, running in the `nuget` environment the policy names.
+  # On a public repo, give that environment a required reviewer so the push waits for approval.
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
     environment: nuget
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # full history, the branch containment check below needs it
-          fetch-depth: 0
-
-      - name: check the tag looks like a version
-        id: version
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != "push" ]; then
-            version="0.0.0-rehearsal.$GITHUB_RUN_NUMBER"
-            echo "version=$version" >> "$GITHUB_OUTPUT"
-            echo "Rehearsal on $GITHUB_REF_NAME, packing as $version"
-            exit 0
-          fi
-          version="${GITHUB_REF_NAME#v}"
-          if ! printf '%s' "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "::error::Tag '$GITHUB_REF_NAME' is not v{major}.{minor}.{patch}[-suffix]"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Releasing $version"
-
-      - name: check the tag is on a release branch
-        if: ${{ github.event_name == 'push' }}
-        run: |
-          # explicit, so this doesn't depend on exactly which refs checkout brought down.
-          # if the branches are missing the grep below finds nothing and we fail closed.
-          git fetch origin '+refs/heads/*:refs/remotes/origin/*' --quiet
-          branches=$(git branch -r --contains "$GITHUB_SHA" --format='%(refname:short)')
-          echo "Tagged commit is on:"
-          echo "$branches" | sed 's/^/  /'
-          if ! printf '%s\n' "$branches" | grep -qE '^origin/(v[0-9]+/)?main$'; then
-            echo "::error::Tag $GITHUB_REF_NAME is not on main or v{major}/main - refusing to publish"
-            exit 1
-          fi
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: "**/package-lock.json"
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: "**/packages.lock.json"
-
-      - name: install client dependencies
-        run: npm ci
-        working-directory: ${{ env.client_folder }}
-
-      # wwwroot/App_Plugins is gitignored and generated, so without this the package
-      # ships with no backoffice assets. it has to run before pack.
-      - name: build client
-        run: npm run build
-        working-directory: ${{ env.client_folder }}
-
-      # Core and Client are built explicitly, not just pulled in transitively via the
-      # package project's ProjectReferences, so a break in either is attributed to the
-      # right project and isn't masked by only ever building the package project.
-      - name: restore core
-        run: dotnet restore ${{ env.core_project }} --locked-mode
-
-      - name: build core
-        run: >
-          dotnet build ${{ env.core_project }}
-          -c ${{ env.config }} --no-restore
-          -p:ContinuousIntegrationBuild=true
-
-      - name: restore client
-        run: dotnet restore ${{ env.client_project }} --locked-mode
-
-      - name: build client project
-        run: >
-          dotnet build ${{ env.client_project }}
-          -c ${{ env.config }} --no-restore
-          -p:ContinuousIntegrationBuild=true
-
-      - name: restore
-        run: dotnet restore ${{ env.package_project }} --locked-mode
-
-      - name: build
-        run: >
-          dotnet build ${{ env.package_project }}
-          -c ${{ env.config }} --no-restore
-          -p:ContinuousIntegrationBuild=true
-
-      # Our.Umbraco.MaintenanceMode.nuspec declares Core and Client as NuGet dependencies
-      # at this same version (they're ordinary packable ProjectReferences, not
-      # IsPackable=false), so all three have to be packed and pushed together or the
-      # main package's dependencies won't resolve for anyone installing it.
-      #
-      # deliberately not --no-build: the version has to be stamped onto the assembly
-      # as well as the nuspec, so this rebuilds with it.
-      - name: pack core
-        run: >
-          dotnet pack ${{ env.core_project }}
-          -c ${{ env.config }}
-          --output ${{ env.out_folder }}
-          /p:version=${{ steps.version.outputs.version }}
-          -p:ContinuousIntegrationBuild=true
-
-      - name: pack client
-        run: >
-          dotnet pack ${{ env.client_project }}
-          -c ${{ env.config }}
-          --output ${{ env.out_folder }}
-          /p:version=${{ steps.version.outputs.version }}
-          -p:ContinuousIntegrationBuild=true
-
-      - name: package
-        run: >
-          dotnet pack ${{ env.package_project }}
-          -c ${{ env.config }}
-          --output ${{ env.out_folder }}
-          /p:version=${{ steps.version.outputs.version }}
-          -p:ContinuousIntegrationBuild=true
-
-      # CRA (Annex I part II): a CycloneDX SBOM for each package this release ships, plus
-      # one for each backoffice client's runtime npm dependencies (dev dependencies are
-      # build tools and @umbraco-cms/* is external, so neither ships; an empty list is a
-      # valid answer). They go into out_folder so the artifact upload keeps them, and are
-      # attached to the GitHub release. Package ids come from the .nupkg file names, so
-      # this step needs no list of projects and is the same in every repo.
-      - name: generate SBOMs
-        shell: bash
-        run: |
-          set -euo pipefail
-          out="${{ env.out_folder }}"
-          dotnet tool install --global CycloneDX --version 6.3.2 > /dev/null
-          projects=$(git ls-files '*.csproj')
-          for pkg in "$out"*.nupkg; do
-            file=$(basename "$pkg" .nupkg)
-            id=$(printf '%s' "$file" | sed -E 's/\.[0-9]+\..*$//')
-            version=${file#"$id".}
-            project=$(printf '%s\n' "$projects" | grep -E "(^|/)${id}\.csproj$" | head -1 || true)
-            if [ -z "$project" ]; then
-              for p in $projects; do
-                if [ "$(dotnet msbuild "$p" -getProperty:PackageId 2> /dev/null | tr -d '\r')" = "$id" ]; then
-                  project=$p
-                  break
-                fi
-              done
-            fi
-            if [ -z "$project" ]; then
-              echo "::error::no project in the repo builds package $id"
-              exit 1
-            fi
-            echo "$id $version <- $project"
-            dotnet CycloneDX "$project" --recursive --disable-package-restore \
-              --set-type Library --set-name "$id" --set-version "$version" \
-              --output-format Json --output "$out" --filename "$id.$version.nuget.cdx.json"
-          done
-          for lock in $(git ls-files '*package-lock.json'); do
-            dir=$(dirname "$lock")
-            [ -d "$dir/node_modules" ] || continue
-            echo "npm <- $dir"
-            (cd "$dir" && npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --output-format JSON \
-              --output-file "$GITHUB_WORKSPACE/$out$(basename "$PWD").npm.cdx.json")
-          done
-
-      # keep a copy regardless of what happens on the push
-      - name: upload package as build artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: nuget-release-${{ steps.version.outputs.version }}
-          path: ${{ env.out_folder }}
-
-      # Trusted publishing: exchanges this job's OIDC token for a short lived NuGet
-      # key, so there is no long lived secret in the repo to leak or rotate. It only
-      # works if a matching policy exists on nuget.org for this repo + workflow, and
-      # "user" must be the nuget.org account that owns that policy.
-      - name: nuget login
-        if: ${{ github.event_name == 'push' }}
-        id: nuget_login
-        uses: NuGet/login@v1
-        with:
-          user: ${{ vars.NUGET_USER || 'Jumoo' }}
-
-      # --skip-duplicate so re-running a tag is a no-op rather than a failure
-      - name: push to nuget
-        if: ${{ github.event_name == 'push' }}
-        env:
-          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
-        run: >
-          dotnet nuget push "${{ env.out_folder }}*.nupkg"
-          --api-key "$NUGET_API_KEY"
-          --source ${{ env.nuget_source }}
-          --skip-duplicate
-
-  # Attaches the SBOMs to the GitHub release for this tag, so they are kept with
-  # the release for the CRA's 10 years. A job of its own so the release job, which
-  # holds the NuGet token, never gets write access to the repo.
-  sbom:
-    needs: release
-    if: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-latest
     permissions:
-      contents: write
+      id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: Jumoo/workflows/.github/actions/nuget-push@v1
         with:
-          merge-multiple: true
-          path: sbom
-
-      # /release creates the GitHub release before the tag exists. A tag pushed by
-      # hand has no release yet, so make one rather than lose the SBOM.
-      - name: attach SBOM to the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            prerelease=""
-            case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --generate-notes $prerelease
-          fi
-          gh release upload "$GITHUB_REF_NAME" sbom/*.cdx.json --repo "$GITHUB_REPOSITORY" --clobber
+          artifact: ${{ needs.build.outputs.artifact }}
+          user: ${{ vars.NUGET_USER || 'Jumoo' }}
