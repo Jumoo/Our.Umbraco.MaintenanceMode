@@ -1,0 +1,37 @@
+name: Prerelease
+
+# Builds this branch as {next patch}-prerelease.{run} and pushes it to nightly.jumoo.uk.
+# The steps live in Jumoo/workflows (.github/workflows/prerelease.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push to the nightly feed (off = build and pack only)
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  prerelease:
+    uses: Jumoo/workflows/.github/workflows/prerelease.yml@v1
+    secrets: inherit
+    with:
+      publish: ${{ inputs.publish }}
+      package_project: ./Our.Umbraco.MaintenanceMode/Our.Umbraco.MaintenanceMode.csproj
+      projects: |
+        ./Our.Umbraco.MaintenanceMode.Core/Our.Umbraco.MaintenanceMode.Core.csproj
+        ./Our.Umbraco.MaintenanceMode.Client/Our.Umbraco.MaintenanceMode.Client.csproj
+        ./Our.Umbraco.MaintenanceMode.Assets/Our.Umbraco.MaintenanceMode.Assets.csproj
+      client_folder: ./Our.Umbraco.MaintenanceMode.Client/maintenance-client
+      pack_projects: |
+        ./Our.Umbraco.MaintenanceMode.Core/Our.Umbraco.MaintenanceMode.Core.csproj
+        ./Our.Umbraco.MaintenanceMode.Client/Our.Umbraco.MaintenanceMode.Client.csproj
+        ./Our.Umbraco.MaintenanceMode.Assets/Our.Umbraco.MaintenanceMode.Assets.csproj
+        ./Our.Umbraco.MaintenanceMode/Our.Umbraco.MaintenanceMode.csproj
+      expected_packages: 4
