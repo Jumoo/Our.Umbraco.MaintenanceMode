@@ -1,4 +1,8 @@
 # Our.Umbraco.MaintenanceMode
+
+[![Our.Umbraco.MaintenanceMode versions](https://releases.jumoo.co.uk/badges/versions/Our.Umbraco.MaintenanceMode.svg)](https://releases.jumoo.co.uk/package.html?name=Our.Umbraco.MaintenanceMode)
+[![Our.Umbraco.MaintenanceMode downloads](https://releases.jumoo.co.uk/badges/downloads/Our.Umbraco.MaintenanceMode.svg)](https://www.nuget.org/packages/Our.Umbraco.MaintenanceMode)
+
 Put Umbraco Into Maintenance Mode - While you do things
 
 Simple dashboard to allow you to flick your Umbraco site in and out of Maintenance Mode. 
