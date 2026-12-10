@@ -28,7 +28,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Umbraco.Cms" Version="19.0.0-rc3" />
+		<PackageReference Include="Umbraco.Cms" Version="19.0.0" />
 	</ItemGroup>
 
 	<ItemGroup>
