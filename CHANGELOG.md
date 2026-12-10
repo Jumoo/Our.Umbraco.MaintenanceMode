@@ -5,6 +5,18 @@ entries start from here.
 
 ## Unreleased
 
+## [19.0.0] - 2026-12-10
+
+First stable release for Umbraco 19. Includes everything in 18.2.4. Use the 18.x releases on
+Umbraco 18.
+
+### Changed
+
+- Targets .NET 11 and Umbraco 19.0.0.
+- The backoffice dashboard is built against `@umbraco-cms/backoffice` 19.0.0.
+- Includes the 19.0.0-rc2 fix for saving state and settings reliably when `StorageMode` is
+  `Database`.
+
 ## [19.0.0-rc2] - 2026-11-23
 
 Release candidate for Umbraco 19, still built against Umbraco 19.0.0-rc1.
