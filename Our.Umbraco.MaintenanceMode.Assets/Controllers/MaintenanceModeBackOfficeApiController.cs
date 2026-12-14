@@ -9,7 +9,7 @@ using Umbraco.Cms.Web.BackOffice.Controllers;
 
 namespace Our.Umbraco.MaintenanceMode.Assets.Controllers
 {
-    public class MaintenanceModeBackOfficeApiController : UmbracoAuthorizedApiController
+    public class MaintenanceModeBackOfficeApiController : UmbracoAuthorizedJsonController
     {
         private readonly IMaintenanceModeService _maintenanceModeService;
         private readonly IFileService _fileService;
