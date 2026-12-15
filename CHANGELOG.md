@@ -5,6 +5,13 @@ entries start from here.
 
 ## Unreleased
 
+## [18.2.5] - 2026-12-15
+
+### Changed
+
+- The dashboard API now requires access to the Content section, the section the dashboard lives
+  in. Before, any backoffice user could call it.
+
 ## [18.2.4] - 2026-11-23
 
 ### Fixed
