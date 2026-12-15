@@ -104,7 +104,7 @@ namespace Our.Umbraco.MaintenanceMode.Middleware
 
         private bool IsAllowedPath(HttpContext context)
         {
-            var urlList = _maintenanceModeService.Settings.UrlWhitelist
+            var urlList = (_maintenanceModeService.Settings?.UrlWhitelist ?? string.Empty)
                 .Split(',', System.StringSplitOptions.RemoveEmptyEntries)
                 .Select(x => x.Trim(' ', '/', '\\')).ToList();
             urlList.AddRange(MaintenanceMode.WellKnownUrls);
@@ -117,18 +117,24 @@ namespace Our.Umbraco.MaintenanceMode.Middleware
 
         private bool IsAllowedIp(HttpContext context)
         {
-            var ipList = _maintenanceModeService.Settings.IpWhitelist.ToDelimitedList();
-            var clientIp = context.Connection.RemoteIpAddress?.MapToIPv4();
+            var ipList = _maintenanceModeService.Settings?.IpWhitelist.ToDelimitedList() ?? Enumerable.Empty<string>();
+            var clientIp = context.Connection.RemoteIpAddress;
             if (clientIp == null) return false;
+
+            // only unwrap ::ffff:a.b.c.d - mapping any other IPv6 address to IPv4 keeps
+            // just its last 32 bits, which a client can choose.
+            if (clientIp.IsIPv4MappedToIPv6) clientIp = clientIp.MapToIPv4();
+
             foreach (var ip in ipList)
             {
                 if (!ip.Contains("/"))
                 {
-                    if (ip.Equals(clientIp.ToString())) return true;
+                    if (IPAddress.TryParse(ip, out var allowed) && allowed.Equals(clientIp)) return true;
                     continue;
                 }
 
-                if (IPNetwork2.TryParse(ip, out var ipnetwork))
+                if (IPNetwork2.TryParse(ip, out var ipnetwork)
+                    && ipnetwork.AddressFamily == clientIp.AddressFamily)
                 {
                     if (ipnetwork.Contains(clientIp)) return true;
                 }

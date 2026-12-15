@@ -11,6 +11,7 @@ using Serilog;
 using System;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Extensions;
@@ -162,11 +163,18 @@ namespace Our.Umbraco.MaintenanceMode.Services
 
         public async Task SaveSettings(Models.MaintenanceModeSettings settings)
         {
-            await UpdateTrackedStatus(status =>
-            {
-                status.Settings = settings;
-                if (status.Settings.TemplateName == "undefined") status.Settings.TemplateName = "MaintenancePage";
-            });
+            ArgumentNullException.ThrowIfNull(settings);
+
+            // the middleware reads these on every request, so never store a null.
+            settings.UrlWhitelist ??= string.Empty;
+            settings.IpWhitelist ??= string.Empty;
+            settings.UnfrozenUsers ??= string.Empty;
+            settings.ViewModel ??= new Models.MaintenanceMode();
+
+            if (string.IsNullOrWhiteSpace(settings.TemplateName) || settings.TemplateName == "undefined")
+                settings.TemplateName = "MaintenancePage";
+
+            await UpdateTrackedStatus(status => status.Settings = settings);
         }
 
         private static MaintenanceModeStatus CreateDefaultStatus() => new MaintenanceModeStatus
@@ -179,16 +187,27 @@ namespace Our.Umbraco.MaintenanceMode.Services
             }
         };
 
+        private readonly SemaphoreSlim _updateLock = new(1, 1);
+
         /// <summary>
         ///  applies the change to a copy of the tracked status and only swaps it in once
         ///  it has been saved - if the save throws, the tracked status is left untouched.
+        ///  updates run one at a time, so two saves at once can't overwrite each other.
         /// </summary>
         private async Task UpdateTrackedStatus(Action<MaintenanceModeStatus> update)
         {
-            var updated = CloneStatus(TrackedStatus);
-            update(updated);
-            await StorageProvider.Save(updated);
-            TrackedStatus = updated;
+            await _updateLock.WaitAsync();
+            try
+            {
+                var updated = CloneStatus(TrackedStatus);
+                update(updated);
+                await StorageProvider.Save(updated);
+                TrackedStatus = updated;
+            }
+            finally
+            {
+                _updateLock.Release();
+            }
         }
 
         // IncludeFields so the UsingWebConfig public field is copied along with the properties

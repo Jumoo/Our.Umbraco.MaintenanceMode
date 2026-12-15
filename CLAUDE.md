@@ -77,7 +77,7 @@ adding before you start:
    site, or edit it by hand to match; a non-nullable C# `bool` is a required TS property, so
    object literals like the placeholder in `dashboards/dashboard.element.ts` need it too
 3. the control in `maintenance-client/src/settings/settings-modal-element.ts`, with label and
-   description terms in `src/lang/en-us.ts`
+   description terms in `src/lang/en.ts`
 4. the legacy AngularJS dashboard for the net6.0 target (Umbraco 10-13):
    `Our.Umbraco.MaintenanceMode.Assets/wwwroot/advanced.html` and `wwwroot/lang/en-US.xml`
    (keys under the `maintain` area). It has drifted - it has no IP Whitelist field.

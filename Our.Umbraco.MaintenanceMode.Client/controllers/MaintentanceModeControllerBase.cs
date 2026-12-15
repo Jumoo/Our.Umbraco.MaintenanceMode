@@ -8,7 +8,8 @@ namespace Our.Umbraco.MaintenanceMode.Client.controllers
 {
     [ApiController]
     [BackOfficeRoute("maintenance/api/v{version:apiVersion}")]
-    [Authorize(Policy = AuthorizationPolicies.BackOfficeAccess)]
+    // the dashboard lives in the content section, so the api needs the same access.
+    [Authorize(Policy = AuthorizationPolicies.SectionAccessContent)]
     [MapToApi("maintenance")]
     public class MaintentanceModeControllerBase : ControllerBase
     {
