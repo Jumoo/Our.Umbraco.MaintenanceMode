@@ -5,6 +5,26 @@ entries start from here.
 
 ## Unreleased
 
+## [17.3.3] - 2026-12-15
+
+### Changed
+
+- The dashboard API now requires access to the Content section, the section the dashboard lives
+  in. Before, any backoffice user could call it.
+- On Umbraco 10-13, the dashboard API now validates the backoffice anti-forgery token.
+
+### Fixed
+
+- The dashboard's text shows in every backoffice language. English is now registered as `en`,
+  which Umbraco uses as the fallback, so users on other languages no longer see raw keys.
+- Saving dashboard settings with an empty URL whitelist no longer breaks front-end pages.
+  Empty settings values are stored as empty rather than missing.
+- IP whitelist entries are compared as addresses: IPv6 entries now match, and an IPv6 client is
+  no longer compared against IPv4 entries by its last 32 bits.
+- With file system storage, the state file is replaced in one step, so a crash mid-save can't
+  leave the site without its saved state. Two changes made at the same moment no longer
+  overwrite each other.
+
 ## [17.3.2] - 2026-11-23
 
 ### Fixed
