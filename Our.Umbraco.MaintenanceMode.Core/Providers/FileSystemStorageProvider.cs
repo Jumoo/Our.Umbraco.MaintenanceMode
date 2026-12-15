@@ -68,13 +68,14 @@ namespace Our.Umbraco.MaintenanceMode.Providers
         {
             try
             {
-                if (File.Exists(_configFilePath))
-                    File.Delete(_configFilePath);
-
                 Directory.CreateDirectory(Path.GetDirectoryName(_configFilePath));
 
+                // write a temp file and swap it in, so a crash mid-save never leaves
+                // the site without its maintenance state.
                 string json = JsonSerializer.Serialize(status);
-                await File.WriteAllTextAsync(_configFilePath, json);
+                var tempFilePath = _configFilePath + ".tmp";
+                await File.WriteAllTextAsync(tempFilePath, json);
+                File.Move(tempFilePath, _configFilePath, overwrite: true);
             }
             catch (Exception ex)
             {

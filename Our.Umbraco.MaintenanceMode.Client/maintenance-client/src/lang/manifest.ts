@@ -1,23 +1,13 @@
 const localizations: Array<UmbExtensionManifest> = [
     {
         type: 'localization',
-        alias: 'time.lang.enus',
-        name: 'English (US)',
+        alias: 'time.lang.en',
+        name: 'English',
         weight: 0,
         meta: {
-            culture: 'en-us'
+            culture: 'en'
         },
-        js: () => import('./en-us')
-    },
-    {
-        type: 'localization',
-        alias: 'time.lang.engb',
-        name: 'English (UK)',
-        weight: 0,
-        meta: {
-            culture: 'en-gb'
-        },
-        js: () => import('./en-us')
+        js: () => import('./en')
     },
 ];
 
